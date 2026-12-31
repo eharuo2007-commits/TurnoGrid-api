@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turnogrid | Gestão e Escalonamento de Turnos RH</title>
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <!-- Tela de Login -->
+    <main id="login-view" class="login-wrapper">
+        <section class="login-card" aria-labelledby="login-title">
+            <div class="brand-row">
+                <div class="brand-mark" aria-hidden="true">TG</div>
+                <div>
+                    <h1 id="login-title">rh-escalas-core</h1>
+                    <p class="subtitle">Gestão e Escalonamento de Turnos para RH</p>
+                </div>
+            </div>
+            <form id="login-form" class="stack-form">
+                <label class="field">
+                    <span>E-mail corporativo</span>
+                    <input type="email" id="login-email" required autocomplete="username" placeholder="admin@turnogrid.local">
+                </label>
+                <label class="field">
+                    <span>Senha</span>
+                    <input type="password" id="login-password" required autocomplete="current-password" placeholder="••••••••">
+                </label>
+                <p id="login-error" class="form-error" role="alert" hidden></p>
+                <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+            </form>
+            <div class="demo-hints">
+                <p><strong>Contas de demonstração (perfil dev):</strong></p>
+                <ul>
+                    <li><button type="button" class="chip-link" data-demo="admin@turnogrid.local">ADMIN / RH</button></li>
+                    <li><button type="button" class="chip-link" data-demo="gestor.plantao@turnogrid.local">GESTOR Plantão</button></li>
+                    <li><button type="button" class="chip-link" data-demo="diego@turnogrid.local">COLABORADOR</button></li>
+                </ul>
+                <small class="muted">Senha padrão dev configurável via <code>APP_SEED_PASSWORD</code> (padrão: <code>Demo@1234</code>).</small>
+            </div>
+        </section>
+    </main>
+
+    <!-- Aplicação Principal -->
+    <div id="app-view" class="app-shell" hidden>
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="brand-mark sm" aria-hidden="true">TG</div>
+                <div>
+                    <strong class="brand-name">rh-escalas-core</strong>
+                    <span id="user-badge" class="role-badge"></span>
+                </div>
+            </div>
+            <nav class="topbar-nav" aria-label="Navegação principal">
+                <button type="button" class="nav-btn active" data-tab="schedule">Escalas</button>
+                <button type="button" class="nav-btn" data-tab="swaps">Trocas</button>
+                <button type="button" class="nav-btn admin-only" data-tab="templates">Modelos</button>
+                <button type="button" class="nav-btn manager-or-admin" data-tab="employees">Colaboradores</button>
+                <button type="button" class="nav-btn admin-only" data-tab="departments">Departamentos</button>
+                <button type="button" class="nav-btn admin-only" data-tab="holidays">Feriados</button>
+                <button type="button" class="nav-btn admin-only" data-tab="audit">Auditoria</button>
+            </nav>
+            <div class="topbar-right">
+                <button type="button" id="theme-toggle" class="icon-btn" title="Alternar tema claro/escuro" aria-label="Alternar tema claro/escuro">🌙</button>
+                <button type="button" id="logout-btn" class="btn btn-ghost">Sair</button>
+            </div>
+        </header>
+
+        <main class="container">
+            <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+            <!-- KPIs Dashboard -->
+            <section id="kpi-section" class="kpi-grid" aria-label="Indicadores de RH">
+                <article class="kpi-card">
+                    <span class="kpi-label">Horas Planejadas (Mês)</span>
+                    <strong id="kpi-hours" class="kpi-value">0h</strong>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Dias com Descobertura</span>
+                    <strong id="kpi-gaps" class="kpi-value danger">0</strong>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Trocas Pendentes</span>
+                    <strong id="kpi-swaps" class="kpi-value warning">0</strong>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Absenteísmo (Atestados)</span>
+                    <strong id="kpi-absences" class="kpi-value">0</strong>
+                </article>
+            </section>
+
+            <!-- TAB: ESCALAS -->
+            <section id="tab-schedule" class="tab-panel active">
+                <div class="toolbar">
+                    <div class="toolbar-group">
+                        <label class="inline-field">
+                            <span>Mês</span>
+                            <select id="filter-month" aria-label="Mês"></select>
+                        </label>
+                        <label class="inline-field">
+                            <span>Ano</span>
+                            <input type="number" id="filter-year" min="2024" max="2035" aria-label="Ano">
+                        </label>
+                        <label class="inline-field manager-or-admin">
+                            <span>Departamento</span>
+                            <select id="filter-dept" aria-label="Departamento">
+                                <option value="">Todos</option>
+                            </select>
+                        </label>
+                        <div class="segmented" role="group" aria-label="Visualização">
+                            <button type="button" id="view-month" class="seg-btn active">Mensal</button>
+                            <button type="button" id="view-week" class="seg-btn">Semanal</button>
+                        </div>
+                        <label id="week-selector-wrap" class="inline-field" hidden>
+                            <span>Semana</span>
+                            <select id="filter-week" aria-label="Semana"></select>
+                        </label>
+                    </div>
+                    <div class="toolbar-group">
+                        <button type="button" id="btn-generate" class="btn btn-primary manager-or-admin">Gerar Escala</button>
+                        <button type="button" id="btn-new-shift" class="btn btn-secondary manager-or-admin">+ Turno / Exceção</button>
+                        <button type="button" id="btn-export-csv" class="btn btn-secondary manager-or-admin">Exportar CSV</button>
+                    </div>
+                </div>
+
+                <!-- Alertas de Cobertura & Interjornada -->
+                <div id="alerts-box" class="alerts-box" hidden></div>
+
+                <!-- Legenda -->
+                <div class="legend" aria-label="Legenda de turnos">
+                    <span class="badge shift-normal">Normal</span>
+                    <span class="badge shift-day">Plantão Diurno</span>
+                    <span class="badge shift-night">Plantão Noturno</span>
+                    <span class="badge shift-off">Folga</span>
+                    <span class="badge shift-vacation">Férias</span>
+                    <span class="badge shift-sick">Atestado</span>
+                    <span class="badge shift-holiday">Feriado</span>
+                    <span class="badge gap-indicator">Descobertura</span>
+                </div>
+
+                <!-- Matriz Colaboradores x Dias -->
+                <div class="card table-scroll">
+                    <table id="schedule-matrix" class="matrix-table">
+                        <thead id="matrix-head"></thead>
+                        <tbody id="matrix-body"></tbody>
+                    </table>
+                </div>
+
+                <!-- Resumo de Carga Horária -->
+                <div class="card mt-16">
+                    <h2 class="section-title">Resumo de Carga Horária por Colaborador</h2>
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Departamento</th>
+                                    <th>Matrícula</th>
+                                    <th>Colaborador</th>
+                                    <th>Horas Planejadas</th>
+                                    <th>Dias Trabalhados</th>
+                                    <th>Folgas / Feriados</th>
+                                    <th>Atestados / Férias</th>
+                                </tr>
+                            </thead>
+                            <tbody id="summary-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: TROCAS DE TURNO -->
+            <section id="tab-swaps" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Solicitações de Troca de Turno</h2>
+                    <button type="button" id="btn-open-swap" class="btn btn-primary">+ Solicitar Troca</button>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Departamento</th>
+                                <th>Turno Origem</th>
+                                <th>Turno Destino</th>
+                                <th>Motivo</th>
+                                <th>Status</th>
+                                <th>Aprovado por</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="swaps-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: MODELOS DE ESCALA -->
+            <section id="tab-templates" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Modelos de Escala</h2>
+                    <button type="button" id="btn-open-template" class="btn btn-primary">+ Novo Modelo</button>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Nome</th>
+                                <th>Tipo</th>
+                                <th>Ciclo (Trab x Folga)</th>
+                                <th>Horário</th>
+                                <th>Intervalo</th>
+                                <th>Noturno</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="templates-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: COLABORADORES -->
+            <section id="tab-employees" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Colaboradores</h2>
+                    <button type="button" id="btn-open-employee" class="btn btn-primary admin-only">+ Novo Colaborador</button>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Matrícula</th>
+                                <th>Nome</th>
+                                <th>E-mail</th>
+                                <th>Perfil</th>
+                                <th>Departamento</th>
+                                <th>Cargo</th>
+                                <th>Modelo Atual</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employees-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: DEPARTAMENTOS -->
+            <section id="tab-departments" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Departamentos</h2>
+                    <button type="button" id="btn-open-dept" class="btn btn-primary">+ Novo Departamento</button>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nome</th>
+                                <th>Mínimo por Turno</th>
+                                <th>Opera em Feriado</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="departments-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: FERIADOS -->
+            <section id="tab-holidays" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Feriados Cadastrados</h2>
+                    <div class="toolbar-group">
+                        <label class="inline-field">
+                            <span>Ano</span>
+                            <input type="number" id="hol-import-year" min="2020" max="2100" value="2027" aria-label="Ano para importar feriados">
+                        </label>
+                        <button type="button" id="btn-import-holidays" class="btn btn-secondary">Importar Nacionais (BrasilAPI)</button>
+                        <button type="button" id="btn-open-holiday" class="btn btn-primary">+ Novo Feriado</button>
+                    </div>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Data</th>
+                                <th>Descrição</th>
+                                <th>Abrangência</th>
+                                <th>Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="holidays-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: AUDITORIA -->
+            <section id="tab-audit" class="tab-panel" hidden>
+                <div class="toolbar">
+                    <h2 class="section-title m-0">Log de Auditoria Imutável</h2>
+                </div>
+                <div class="card table-scroll">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Data/Hora</th>
+                                <th>Ator</th>
+                                <th>Entidade</th>
+                                <th>ID</th>
+                                <th>Ação</th>
+                                <th>Anterior</th>
+                                <th>Novo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="audit-body"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL: Novo/Editar Turno ou Exceção -->
+    <dialog id="dialog-shift" class="modal">
+        <form id="form-shift" method="dialog" class="stack-form">
+            <h3 id="shift-modal-title">Registrar Turno / Exceção</h3>
+            <input type="hidden" id="shift-id">
+            <label class="field">
+                <span>Colaborador</span>
+                <select id="shift-employee" required></select>
+            </label>
+            <label class="field">
+                <span>Data</span>
+                <input type="date" id="shift-date" required>
+            </label>
+            <div class="row-2">
+                <label class="field">
+                    <span>Início</span>
+                    <input type="time" id="shift-start" value="08:00" required>
+                </label>
+                <label class="field">
+                    <span>Fim</span>
+                    <input type="time" id="shift-end" value="17:48" required>
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>Status</span>
+                    <select id="shift-status">
+                        <option value="PREVISTO">PREVISTO</option>
+                        <option value="FOLGA">FOLGA</option>
+                        <option value="FERIAS">FERIAS</option>
+                        <option value="ATESTADO">ATESTADO</option>
+                        <option value="FERIADO">FERIADO</option>
+                    </select>
+                </label>
+                <label class="checkbox-field">
+                    <input type="checkbox" id="shift-night">
+                    <span>Turno Noturno</span>
+                </label>
+            </div>
+            <label class="field">
+                <span>Observação</span>
+                <input type="text" id="shift-obs" placeholder="Ex.: Atestado médico CID...">
+            </label>
+            <div class="modal-actions">
+                <button type="button" id="shift-delete-btn" class="btn btn-danger" hidden>Excluir</button>
+                <button type="button" class="btn btn-ghost" data-close="dialog-shift">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL: Solicitar Troca -->
+    <dialog id="dialog-swap" class="modal">
+        <form id="form-swap" method="dialog" class="stack-form">
+            <h3>Solicitar Troca de Turno</h3>
+            <label class="field">
+                <span>Turno de Origem (ID)</span>
+                <input type="number" id="swap-origin-id" required placeholder="ID do turno A">
+            </label>
+            <label class="field">
+                <span>Turno de Destino (ID)</span>
+                <input type="number" id="swap-target-id" required placeholder="ID do turno B">
+            </label>
+            <label class="field">
+                <span>Motivo</span>
+                <textarea id="swap-reason" rows="3" required placeholder="Descreva o motivo da troca"></textarea>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close="dialog-swap">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Enviar Solicitação</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL: Novo Modelo de Escala -->
+    <dialog id="dialog-template" class="modal">
+        <form id="form-template" method="dialog" class="stack-form">
+            <h3>Novo Modelo de Escala</h3>
+            <label class="field">
+                <span>Nome</span>
+                <input type="text" id="tpl-name" required placeholder="Ex.: 4x2 Manhã 06h-14h">
+            </label>
+            <label class="field">
+                <span>Tipo</span>
+                <select id="tpl-type">
+                    <option value="FIXA_SEMANAL">FIXA_SEMANAL (5x2 / 6x1)</option>
+                    <option value="PLANTAO_12X36">PLANTAO_12X36</option>
+                    <option value="CICLO_NM">CICLO_NM (Personalizada N x M)</option>
+                </select>
+            </label>
+            <div class="row-2">
+                <label class="field">
+                    <span>Dias de Trabalho</span>
+                    <input type="number" id="tpl-work" min="1" value="5" required>
+                </label>
+                <label class="field">
+                    <span>Dias de Folga</span>
+                    <input type="number" id="tpl-off" min="1" value="2" required>
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>Hora Entrada</span>
+                    <input type="time" id="tpl-start" value="08:00" required>
+                </label>
+                <label class="field">
+                    <span>Hora Saída</span>
+                    <input type="time" id="tpl-end" value="17:48" required>
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>Intervalo (min)</span>
+                    <input type="number" id="tpl-break" min="0" value="60" required>
+                </label>
+                <label class="checkbox-field">
+                    <input type="checkbox" id="tpl-night">
+                    <span>Turno Noturno</span>
+                </label>
+            </div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close="dialog-template">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Criar Modelo</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL: Novo Colaborador -->
+    <dialog id="dialog-employee" class="modal">
+        <form id="form-employee" method="dialog" class="stack-form">
+            <h3>Novo Colaborador</h3>
+            <div class="row-2">
+                <label class="field">
+                    <span>Nome</span>
+                    <input type="text" id="emp-name" required>
+                </label>
+                <label class="field">
+                    <span>Matrícula</span>
+                    <input type="text" id="emp-matricula" required placeholder="MAT-4001">
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>E-mail</span>
+                    <input type="email" id="emp-email" required>
+                </label>
+                <label class="field">
+                    <span>Senha inicial</span>
+                    <input type="password" id="emp-password" required minlength="6">
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>Perfil</span>
+                    <select id="emp-role">
+                        <option value="COLABORADOR">COLABORADOR</option>
+                        <option value="GESTOR">GESTOR</option>
+                        <option value="ADMIN">ADMIN</option>
+                    </select>
+                </label>
+                <label class="field">
+                    <span>Departamento</span>
+                    <select id="emp-dept" required></select>
+                </label>
+            </div>
+            <div class="row-2">
+                <label class="field">
+                    <span>Cargo</span>
+                    <input type="text" id="emp-cargo" required>
+                </label>
+                <label class="field">
+                    <span>Admissão</span>
+                    <input type="date" id="emp-admissao" required>
+                </label>
+            </div>
+            <label class="field">
+                <span>Modelo de Escala</span>
+                <select id="emp-template"></select>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close="dialog-employee">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Cadastrar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL: Novo Departamento -->
+    <dialog id="dialog-dept" class="modal">
+        <form id="form-dept" method="dialog" class="stack-form">
+            <h3>Novo Departamento</h3>
+            <label class="field">
+                <span>Nome</span>
+                <input type="text" id="dept-name" required>
+            </label>
+            <label class="field">
+                <span>Mínimo por Turno</span>
+                <input type="number" id="dept-min" min="0" value="2" required>
+            </label>
+            <label class="checkbox-field">
+                <input type="checkbox" id="dept-holiday">
+                <span>Opera em feriado</span>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close="dialog-dept">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- MODAL: Novo Feriado -->
+    <dialog id="dialog-holiday" class="modal">
+        <form id="form-holiday" method="dialog" class="stack-form">
+            <h3>Novo Feriado</h3>
+            <label class="field">
+                <span>Data</span>
+                <input type="date" id="hol-date" required>
+            </label>
+            <label class="field">
+                <span>Descrição</span>
+                <input type="text" id="hol-desc" required>
+            </label>
+            <label class="field">
+                <span>Abrangência</span>
+                <select id="hol-scope">
+                    <option value="NACIONAL">NACIONAL</option>
+                    <option value="ESTADUAL">ESTADUAL</option>
+                    <option value="MUNICIPAL">MUNICIPAL</option>
+                </select>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-ghost" data-close="dialog-holiday">Cancelar</button>
+                <button type="submit" class="btn btn-primary">Salvar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>
