@@ -83,7 +83,7 @@
         $("filter-month").value = now.getMonth() + 1;
         $("filter-year").value = now.getFullYear();
         const importYearEl = $("hol-import-year");
-        if (importYearEl) importYearEl.value = now.getFullYear() + 1;
+        if (importYearEl) importYearEl.value = Math.max(2027, now.getFullYear() + 1);
         const weekSel = $("filter-week");
         weekSel.innerHTML = "";
         for (let w = 1; w <= 5; w++) {
